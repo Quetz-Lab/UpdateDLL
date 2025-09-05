@@ -1,6 +1,10 @@
 #include "pch.h"
 #include "MiDLL.h"
+#include <curl/curl.h>
+#include <nlohmann/json.hpp>
+#include <vector>
 
+using json = nlohmann::json;
 
 struct StringVector {
 	std::vector<std::string> data;
@@ -131,12 +135,14 @@ DLL1_API int httpGet(const char* url, httpCallback cb)
 	//como es visto en https://curl.se/libcurl/c/CURLOPT_WRITEFUNCTION.html
 	CURLcode res;
 	CURL* curl = curl_easy_init();
+	
 	if (!curl) 
 	{
 		return -3; // Error: Failed to initialize CURL
 	}
 	else
 	{
+		
 		g_httpCallback = cb;
 		curl_easy_setopt(curl, CURLOPT_URL, url);
 		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallbackCurl);
@@ -144,6 +150,7 @@ DLL1_API int httpGet(const char* url, httpCallback cb)
 		curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&chunk);
 
 		res = curl_easy_perform(curl);
+		//std::string response;
 		if (res != CURLE_OK) 
 		{
 			std::cerr << "curl_easy_perform() failed: " << curl_easy_strerror(res) << std::endl;
@@ -152,10 +159,30 @@ DLL1_API int httpGet(const char* url, httpCallback cb)
 		}
 		else 
 		{
+			
 			//llamamos al callback con los datos recibidos
 			if (chunk.size > 0 && chunk.response != nullptr)
 			{
 				g_httpCallback(chunk.response, chunk.size);
+			}
+			try
+			{
+				json j = json::parse(chunk.response);
+				//int n = j["resultados"].is_number() ? j["resultados"].get<int>() : 0;
+				int n = j["names"].size();
+				std::cout << "Numero de nombres: " << n << std::endl;
+				//std::cout << "Resumen de items: " << std::endl;
+				std::vector <std::string> NamesV;
+				for (int i = 0; i < n; i++)
+				{
+					NamesV.push_back(j["names"][i].get<std::string>());
+					std::cout << j["names"][i].get<std::string>() << std::endl;
+				}
+			}
+			catch (json::exception& e)
+			{
+				std::cerr << "Error al parsear el JSON: " << e.what() << std::endl;
+
 			}
 		}
 		curl_easy_cleanup(curl);
